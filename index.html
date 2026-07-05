@@ -3,115 +3,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>🚇 MBTA Live Tracker</title>
+  <title>🚇 MBTA Live Tracker & Map</title>
   
-  <!-- Alpine.js Core (Loads instantly) -->
-  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <!-- Leaflet CSS for Map Styling -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
 
-  <style>
-    body { font-family: system-ui, -apple-system, sans-serif; max-width: 700px; margin: 40px auto; padding: 0 20px; color: #333; }
-    h2 { border-bottom: 2px solid #ccc; padding-bottom: 10px; }
-    .controls { display: flex; gap: 15px; margin: 20px 0; }
-    .control-group { flex: 1; }
-    label { display: block; font-weight: bold; margin-bottom: 5px; }
-    select { width: 100%; padding: 8px; border-radius: 4px; border: 1px solid #ccc; }
-    .loading { color: #666; font-style: italic; }
-    .error { color: red; padding: 10px; background: #fee; border-radius: 4px; margin: 10px 0; }
-    table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-    th { background: #f5f5f5; text-align: left; border-bottom: 2px solid #ddd; padding: 10px; }
-    td { padding: 10px; border-bottom: 1px solid #eee; }
-    .time-badge { color: #1a73e8; font-weight: 500; }
-  </style>
-</head>
-<body>
-
-  <!-- 1. Alpine App Context -->
-  <div x-data="trackerApp()" x-init="init()">
-    <h2>🚇 MBTA Live Tracker</h2>
-
-    <!-- Error Alert -->
-    <template x-if="error">
-      <div class="error" x-text="error"></div>
-    </template>
-
-    <!-- Control Panel -->
-    <div class="controls">
-      <div class="control-group">
-        <label>Select T Line:</label>
-        <!-- x-model binds the dropdown selection instantly to our JS state -->
-        <select x-model="selectedLineIdx" @change="handleLineChange()">
-          <option value="" disabled selected>-- Choose a Line --</option>
-          <template x-for="(line, index) in lines" :key="line.id">
-            <option :value="index" x-text="line.name"></option>
-          </select>
-        </select>
-      </div>
-
-      <div class="control-group">
-        <label>Select Station:</label>
-        <select x-model="selectedStationIdx" :disabled="!selectedLineIdx" @change="handleStationChange()">
-          <option value="" disabled selected>-- Choose a Station --</option>
-          <template x-for="(station, index) in stations" :key="station.id">
-            <option :value="index" x-text="station.name"></option>
-          </select>
-        </select>
-      </div>
-    </div>
-
-    <!-- Loading State -->
-    <template x-if="loading">
-      <p class="loading">Fetching real-time transit telemetry...</p>
-    </template>
-
-    <!-- Live Predictions Table -->
-    <template x-if="selectedStationIdx && !loading">
-      <div style="margin-top: 20px;">
-        <h3>Arrivals for <span x-text="stations[selectedStationIdx]?.name"></span></h3>
-        
-        <template x-if="Object.keys(predictions).length === 0">
-          <p>No upcoming T arrivals found for this station right now.</p>
-        </template>
-
-        <template x-if="Object.keys(predictions).length > 0">
-          <table>
-            <thead>
-              <tr>
-                <th>Line/Route</th>
-                <th>Destination</th>
-                <th>Upcoming Times</th>
-              </tr>
-            </thead>
-            <tbody>
-              <!-- Loop through grouped predictions -->
-              <template x-for="routeKey in Object.keys(predictions)" :key="routeKey">
-                <template x-for="destKey in Object.keys(predictions[routeKey])" :key="destKey">
-                  <tr>
-                    <td style="font-weight: 500;" x-text="routeKey"></td>
-                    <td x-text="destKey"></td>
-                    <td class="time-badge" x-text="predictions[routeKey][destKey].slice(0, 6).join(', ')"></td>
-                  </tr>
-                </template>
-              </template>
-            </tbody>
-          </table>
-        </template>
-      </div>
-    </template>
-  </div>
-
-  <!-- 2. Application Logic (Vanillas JS + Alpine State) -->
   <script>
     const BASE_URL = "https://api-v3.mbta.com";
-    
     const GEOGRAPHIC_ORDER = {
       Red: ["place-alfcl", "place-davis", "place-portr", "place-harsq", "place-cntsq", "place-knncl", "place-chmnl", "place-pktrm", "place-dwnxg", "place-sstat", "place-brdwy", "place-andrw", "place-jfk", "place-shmnl", "place-fldcr", "place-smmnl", "place-asmnl", "place-cedgr", "place-butlr", "place-miltt", "place-cenav", "place-valrd", "place-capst", "place-matt", "place-nqncy", "place-wlsta", "place-qnctr", "place-qamnl", "place-brntn"],
       Orange: ["place-ogmnl", "place-mlmnl", "place-welln", "place-astao", "place-sull", "place-ccmnl", "place-north", "place-haecl", "place-state", "place-dwnxg", "place-chncl", "place-tumnl", "place-bbsta", "place-masta", "place-rugg", "place-rcmnl", "place-jaksn", "place-sbmnl", "place-grnst", "place-forhl"],
       Blue: ["place-wondl", "place-rbmnl", "place-bmmnl", "place-sdmnl", "place-orhte", "place-wimnl", "place-aport", "place-mvbcl", "place-aqucl", "place-state", "place-gover", "place-bomnl"],
-      Green: ["place-mdftf", "place-balsq", "place-mgngl", "place-gilmn", "place-esomr", "place-unsqu", "place-lech", "place-spmnl", "place-north", "place-haecl", "place-gover", "place-pktrm", "place-boyls", "place-armnl", "place-coecl", "place-hymnl", "place-kencl", "place-bland", "place-buest", "place-bucen", "place-amory", "place-babck", "place-brico", "place-harvd", "place-grigg", "place-alsgr", "place-wrnst", "place-wascm", "place-sthld", "place-chswk", "place-chill", "place-sougr", "place-lake", "place-stpul", "place-hwsst", "place-bcnwa", "place-cool", "place-sumav", "place-bndhl", "place-fbkst", "place-tapst", "place-denrd", "place-engav", "place-clmnl", "place-fenwy", "place-longw", "place-brkhl", "place-bvmnl", "place-bcnfd", "place-rsmnl", "place-newto", "place-newtn", "place-eliot", "place-waban", "place-woodl", "place-river", "place-prmnl", "place-symcl", "place-nuniv", "place-mfa", "place-lngmd", "place-bckhl", "place-brmnl", "place-hsmnl"]
+      Green: ["place-mdftf", "place-balsq", "place-mgngl", "place-gilmn", "place-esomr", "place-unsqu", "place-lech", "place-spmnl", "place-north", "place-haecl", "place-gover", "place-pktrm", "place-boyls", "place-armnl", "place-coecl", "place-hymnl", "place-kencl", "place-bland", "place-buest", "place-bucen", "place-amory", "place-babck", "place-brico", "place-harvd", "place-grigg", "place-alsgr", "place-wrnst", "place-wascm", "place-sthld", "place-chswk", "place-chill", "place-sougr", "lake", "place-stpul", "place-hwsst", "place-bcnwa", "place-cool", "place-sumav", "place-bndhl", "fbkst", "tapst", "denrd", "engav", "clmnl", "fenwy", "longw", "brkhl", "bvmnl", "bcnfd", "rsmnl", "newto", "newtn", "eliot", "waban", "woodl", "river", "prmnl", "symcl", "nuniv", "mfa", "lngmd", "bckhl", "brmnl", "hsmnl"]
     };
 
-    function trackerApp() {
-      return {
+    document.addEventListener('alpine:init', () => {
+      Alpine.data('trackerApp', () => ({
         lines: [],
         stations: [],
         predictions: {},
@@ -119,9 +26,33 @@
         selectedStationIdx: '',
         loading: false,
         error: null,
-        pollInterval: null,
+        
+        // Theme Management
+        darkMode: localStorage.getItem('theme') !== 'light',
+
+        // Time & Refresh Management
+        currentTime: '',
+        countdown: 30,
+        timerInterval: null,
+
+        // Leaflet Map instance & Layer Tracking
+        map: null,
+        markersGroup: null,
 
         async init() {
+          this.updateClock();
+          setInterval(() => this.updateClock(), 1000);
+
+          this.$watch('darkMode', val => {
+            localStorage.setItem('theme', val ? 'dark' : 'light');
+            this.updateMapTiles();
+          });
+
+          // Initialize Leaflet Map focused on Boston
+          this.map = L.map('map-container').setView([42.3601, -71.0589], 12);
+          this.markersGroup = L.layerGroup().addTo(this.map);
+          this.updateMapTiles();
+
           try {
             const res = await fetch(`${BASE_URL}/routes?filter[type]=0,1`);
             if (!res.ok) throw new Error("Failed to load routes.");
@@ -134,28 +65,55 @@
               if (r.id === "Mattapan") return;
               if (r.id.startsWith("Green-")) {
                 if (!hasGreen) {
-                  processed.push({ id: "Green", name: "Green Line", ids: ["Green-B", "Green-C", "Green-D", "Green-E"] });
+                  processed.push({ id: "Green", name: "Green Line", color: "#00843D", ids: ["Green-B", "Green-C", "Green-D", "Green-E"] });
                   hasGreen = true;
                 }
                 return;
               }
               if (r.id !== "Red") {
-                processed.push({ id: r.id, name: r.attributes.long_name, ids: [r.id] });
+                let color = "#101820";
+                if (r.id === "Orange") color = "#ED8B00";
+                if (r.id === "Blue") color = "#003DA5";
+                processed.push({ id: r.id, name: r.attributes.long_name, color: color, ids: [r.id] });
               }
             });
 
-            processed.push({ id: "Red", name: "Red Line (inc. Mattapan)", ids: ["Red", "Mattapan"] });
+            processed.push({ id: "Red", name: "Red Line (inc. Mattapan)", color: "#DA291C", ids: ["Red", "Mattapan"] });
             this.lines = processed.sort((a, b) => a.name.localeCompare(b.name));
           } catch (err) {
             this.error = err.message;
           }
         },
 
+        updateClock() {
+          const now = new Date();
+          this.currentTime = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        },
+
+        updateMapTiles() {
+          // Remove old tile layers if any exist
+          this.map.eachLayer((layer) => {
+            if (layer instanceof L.TileLayer) {
+              this.map.removeLayer(layer);
+            }
+          });
+
+          // Use CartoDB Dark Matter or Voyager depending on App Theme state
+          const tileUrl = this.darkMode 
+            ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+            : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+
+          L.tileLayer(tileUrl, {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+          }).addTo(this.map);
+        },
+
         async handleLineChange() {
           this.stations = [];
           this.selectedStationIdx = '';
           this.predictions = {};
-          clearInterval(this.pollInterval);
+          this.stopTimer();
+          this.markersGroup.clearLayers();
           
           const line = this.lines[this.selectedLineIdx];
           if (!line) return;
@@ -171,7 +129,14 @@
               const json = await res.json();
               json.data.forEach(s => {
                 const sId = s.id.trim();
-                if (!map[sId]) map[sId] = { id: sId, name: s.attributes.name };
+                if (!map[sId]) {
+                  map[sId] = { 
+                    id: sId, 
+                    name: s.attributes.name,
+                    lat: s.attributes.latitude,
+                    lng: s.attributes.longitude
+                  };
+                }
               });
             }
 
@@ -184,6 +149,40 @@
               if (idxB !== -1) return 1;
               return a.name.localeCompare(b.name);
             });
+
+            // Plot stops onto Leaflet Map layer
+            const coords = [];
+            this.stations.forEach((station, index) => {
+              if (station.lat && station.lng) {
+                coords.push([station.lat, station.lng]);
+                
+                // Style marker dot color based on MBTA Line Color
+                const circleMarker = L.circleMarker([station.lat, station.lng], {
+                  radius: 7,
+                  fillColor: line.color,
+                  color: this.darkMode ? '#ffffff' : '#000000',
+                  weight: 1.5,
+                  fillOpacity: 0.9
+                })
+                .bindPopup(`<b>${station.name}</b><br><span style="font-size:11px;color:#777;">Click to track live arrivals</span>`)
+                .addTo(this.markersGroup);
+
+                // Add pointer reference to match dropdown shifts on click
+                circleMarker.on('click', () => {
+                  this.selectedStationIdx = index;
+                  this.handleStationChange(false); // False tells it not to loop center view logic
+                });
+
+                // Attach marker runtime tracking back onto station map data structure
+                station._marker = circleMarker;
+              }
+            });
+
+            // Adjust window bounding box view to fit newly plotted line
+            if (coords.length > 0) {
+              this.map.fitBounds(coords, { padding: [30, 30] });
+            }
+
           } catch (err) {
             this.error = err.message;
           } finally {
@@ -191,11 +190,37 @@
           }
         },
 
-        async handleStationChange() {
-          clearInterval(this.pollInterval);
+        async handleStationChange(panToMarker = true) {
+          this.stopTimer();
+          if (this.selectedStationIdx === '') return;
+          
+          const station = this.stations[this.selectedStationIdx];
+          
+          // Pan map views and open popup dynamically if changed via dropdown menu select
+          if (panToMarker && station && station._marker) {
+            this.map.setView([station.lat, station.lng], 14);
+            station._marker.openPopup();
+          }
+
           await this.fetchLivePredictions();
-          // Auto-poll updates every 30 seconds
-          this.pollInterval = setInterval(() => this.fetchLivePredictions(), 30000);
+          this.startTimer();
+        },
+
+        startTimer() {
+          this.countdown = 30;
+          this.timerInterval = setInterval(async () => {
+            this.countdown--;
+            if (this.countdown <= 0) {
+              this.countdown = 30;
+              await this.fetchLivePredictions();
+            }
+          }, 1000);
+        },
+
+        stopTimer() {
+          clearInterval(this.timerInterval);
+          this.timerInterval = null;
+          this.countdown = 30;
         },
 
         async fetchLivePredictions() {
@@ -228,15 +253,26 @@
 
               const predTime = new Date(timeStr);
               const minAway = Math.floor((predTime - now) / 1000 / 60);
-              const timeDisplayStr = predTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+              const absoluteTime = predTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-              let display = `${timeDisplayStr} (${minAway}m)`;
-              if (pred.attributes.status) display = `${timeDisplayStr} (${pred.attributes.status})`;
-              else if (minAway <= 0) display = `${timeDisplayStr} (Boarding)`;
+              let displayString = "";
+              let isBoarding = false;
+
+              if (pred.attributes.status) {
+                displayString = `${absoluteTime} (${pred.attributes.status})`;
+              } else if (minAway <= 0) {
+                displayString = `${absoluteTime} (Boarding)`;
+                isBoarding = true;
+              } else {
+                displayString = `${absoluteTime} (${minAway}m)`;
+              }
 
               if (!grouped[rName]) grouped[rName] = {};
               if (!grouped[rName][headsign]) grouped[rName][headsign] = [];
-              grouped[rName][headsign].push(display);
+              
+              if (minAway >= 0 || pred.attributes.status) {
+                grouped[rName][headsign].push({ text: displayString, boarding: isBoarding });
+              }
             });
 
             this.predictions = grouped;
@@ -244,8 +280,342 @@
             this.error = err.message;
           }
         }
+      }));
+    });
+  </script>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <!-- Leaflet Core JS Script Bundle -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <style>
+    /* Default Dark Theme Variables */
+    :root {
+      --bg-color: #121214;
+      --card-bg: #1a1a1e;
+      --text-main: #f4f6f9;
+      --text-muted: #a0a5b0;
+      --border-color: #2d2f34;
+      --accent-blue: #3b82f6;
+      --select-bg: #222226;
+      --timer-bg: #2d2f34;
+      --timer-text: #e2e8f0;
+      --badge-bg: #2d2f34;
+    }
+
+    /* Light Theme Variable Overrides */
+    :root.light-mode {
+      --bg-color: #f4f6f9;
+      --card-bg: #ffffff;
+      --text-main: #1c1e21;
+      --text-muted: #606770;
+      --border-color: #e1e4e8;
+      --accent-blue: #003da5;
+      --select-bg: #fafbfc;
+      --timer-bg: #e1e8ed;
+      --timer-text: #4b5563;
+      --badge-bg: #f0f2f5;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      min-height: 100vh;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    /* Master Dashboard Core Layout Split Framework */
+    .dashboard-wrapper {
+      display: grid;
+      grid-template-columns: 1fr;
+      min-height: 100vh;
+    }
+
+    @media (min-width: 900px) {
+      .dashboard-wrapper {
+        grid-template-columns: 500px 1fr;
       }
     }
-  </script>
+
+    /* Left panel: Info and boards */
+    .tracker-panel {
+      padding: 24px 16px;
+      box-sizing: border-box;
+      overflow-y: auto;
+      max-height: 100vh;
+    }
+
+    /* Right panel: Sticky full window view map */
+    .map-panel {
+      width: 100%;
+      height: 400px; /* Default height stacked on mobile layouts */
+      position: relative;
+      border-top: 1px solid var(--border-color);
+    }
+
+    @media (min-width: 900px) {
+      .map-panel {
+        height: 100vh;
+        position: sticky;
+        top: 0;
+        border-top: none;
+        border-left: 1px solid var(--border-color);
+      }
+    }
+
+    #map-container {
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    h1 {
+      font-size: 24px;
+      font-weight: 700;
+      margin: 0;
+      letter-spacing: -0.5px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .theme-toggle-btn {
+      background: var(--card-bg);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      padding: 6px 10px;
+      border-radius: 20px;
+      cursor: pointer;
+      font-size: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .theme-toggle-btn:hover { background: var(--border-color); }
+
+    .clock-subheader {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 24px;
+      letter-spacing: 0.2px;
+    }
+
+    .timer-badge {
+      display: inline-flex;
+      align-items: center;
+      background: var(--timer-bg);
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--timer-text);
+      gap: 8px;
+    }
+
+    .progress-ring { width: 16px; height: 16px; transform: rotate(-90deg); }
+    .progress-ring circle { fill: none; stroke-width: 3; }
+    .progress-ring__bg { stroke: #64748b; }
+    :root.light-mode .progress-ring__bg { stroke: #cbd5e1; }
+    .progress-ring__bar { stroke: #10b981; transition: stroke-dashoffset 0.3s linear; }
+    :root.light-mode .progress-ring__bar { stroke: #00843d; }
+
+    .card {
+      background: var(--card-bg);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      border: 1px solid var(--border-color);
+      margin-bottom: 20px;
+    }
+    :root.light-mode .card { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05); }
+
+    .form-group { margin-bottom: 16px; }
+    .form-group:last-child { margin-bottom: 0; }
+
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    select {
+      width: 100%;
+      padding: 12px 16px;
+      font-size: 16px;
+      font-weight: 500;
+      border-radius: 10px;
+      border: 1px solid var(--border-color);
+      background-color: var(--select-bg);
+      color: var(--text-main);
+      appearance: none;
+      background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23a0a5b0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      background-size: 16px;
+      outline: none;
+    }
+    :root.light-mode select {
+      background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23606770' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+    }
+    select:focus { border-color: var(--accent-blue); background-color: var(--card-bg); }
+
+    .error-banner {
+      background: #2a1414; border: 1px solid #f8b4b4; color: #fca5a5;
+      padding: 12px 16px; border-radius: 10px; font-size: 14px; margin-bottom: 16px;
+    }
+    :root.light-mode .error-banner { background: #fdf2f2; border: 1px solid #f8b4b4; color: #9b1c1c; }
+
+    .prediction-title {
+      font-size: 14px; font-weight: 700; text-transform: uppercase;
+      color: var(--text-muted); margin: 24px 0 12px 4px;
+    }
+
+    .route-block {
+      background: var(--card-bg); border-radius: 14px; border: 1px solid var(--border-color);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); overflow: hidden; margin-bottom: 16px;
+    }
+    :root.light-mode .route-block { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03); }
+
+    .route-header { color: white; padding: 14px 18px; font-weight: 700; font-size: 18px; }
+
+    .prediction-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 14px 18px; border-bottom: 1px solid var(--border-color);
+    }
+    .prediction-row:last-child { border-bottom: none; }
+
+    .destination { font-weight: 600; font-size: 16px; padding-right: 8px; }
+    .time-badges { display: flex; gap: 8px; flex-direction: column; align-items: flex-end; }
+
+    .badge {
+      background: var(--badge-bg); color: var(--text-main); padding: 6px 12px;
+      border-radius: 6px; font-weight: 700; font-size: 14px; font-family: monospace; white-space: nowrap;
+    }
+    .badge.boarding { background: #064e3b; color: #34d399; animation: pulse 2s infinite; }
+    :root.light-mode .badge.boarding { background: #e3fcef; color: #006644; }
+
+    /* Override Leaflet internal popup card aesthetics to blend with Dark Mode */
+    .leaflet-popup-content-wrapper {
+      background: var(--card-bg) !important;
+      color: var(--text-main) !important;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+    }
+    .leaflet-popup-tip { background: var(--card-bg) !important; }
+
+    @keyframes pulse {
+      0% { opacity: 1; }
+      50% { opacity: 0.6; }
+      100% { opacity: 1; }
+    }
+  </style>
+</head>
+<body x-data="trackerApp()" :class="!darkMode && 'light-mode'">
+
+  <div class="dashboard-wrapper">
+    
+    <!-- Left Interaction & Analytics Panel -->
+    <div class="tracker-panel">
+      <header>
+        <h1>🚇 MBTA Live</h1>
+        
+        <div class="header-actions">
+          <button class="theme-toggle-btn" @click="darkMode = !darkMode" :title="darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'">
+            <span x-show="darkMode">☀️</span>
+            <span x-show="!darkMode">🌙</span>
+          </button>
+
+          <div class="timer-badge" x-show="timerInterval">
+            <svg class="progress-ring">
+              <circle class="progress-ring__bg" cx="8" cy="8" r="6.5"></circle>
+              <circle class="progress-ring__bar" cx="8" cy="8" r="6.5" 
+                      :stroke-dasharray="2 * Math.PI * 6.5"
+                      :stroke-dashoffset="(2 * Math.PI * 6.5) * (1 - countdown / 30)"></circle>
+            </svg>
+            <span x-text="`Refreshing in ${countdown}s`"></span>
+          </div>
+        </div>
+      </header>
+
+      <div class="clock-subheader" x-text="`Current Time: ${currentTime}`"></div>
+
+      <template x-if="error">
+        <div class="error-banner" x-text="error"></div>
+      </template>
+
+      <div class="card">
+        <div class="form-group">
+          <label>Select Transit Line</label>
+          <select x-model="selectedLineIdx" @change="handleLineChange()">
+            <option value="">-- Choose a Line --</option>
+            <template x-for="(line, index) in lines" :key="line.id">
+              <option :value="index" x-text="line.name"></option>
+            </template>
+          </select>
+        </div>
+
+        <div class="form-group" x-show="stations.length > 0" x-transition>
+          <label>Select Station</label>
+          <select x-model="selectedStationIdx" @change="handleStationChange(true)">
+            <option value="">-- Choose a Station --</option>
+            <template x-for="(station, index) in stations" :key="station.id">
+              <option :value="index" x-text="station.name"></option>
+            </template>
+          </select>
+        </div>
+      </div>
+
+      <div style="text-align: center; color: var(--text-muted);" x-show="loading">Loading locations...</div>
+
+      <!-- Live Predictions Layout -->
+      <div x-show="Object.keys(predictions).length > 0" x-transition>
+        <div class="prediction-title">Live Boards</div>
+        
+        <template x-for="(headsigns, lineName) in predictions" :key="lineName">
+          <div class="route-block">
+            <div class="route-header" :style="`background-color: ${lines[selectedLineIdx]?.color || '#1c1e21'}`">
+              <span x-text="lineName"></span>
+            </div>
+            
+            <template x-for="(times, headsign) in headsigns" :key="headsign">
+              <div class="prediction-row">
+                <div class="destination" x-text="headsign"></div>
+                <div class="time-badges">
+                  <template x-for="time in times">
+                    <span :class="time.boarding ? 'badge boarding' : 'badge'" x-text="time.text"></span>
+                  </template>
+                </div>
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- Right Geographic Mapping Canvas -->
+    <div class="map-panel">
+      <div id="map-container"></div>
+    </div>
+
+  </div>
+
 </body>
 </html>
