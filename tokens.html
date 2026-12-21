@@ -222,6 +222,17 @@
       background: var(--input-bg);
     }
 
+    .image-preview {
+      display: block;
+      overflow: hidden;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: zoom-in;
+    }
+
+    .token-card .image-preview { width: 100%; }
+
     .token-card-content {
       display: flex;
       flex: 1;
@@ -263,6 +274,24 @@
       top: 16px;
     }
 
+    .board-panel:fullscreen {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      overflow: auto;
+      border: 0;
+      border-radius: 0;
+      background: var(--bg-color);
+    }
+
+    .board-panel:fullscreen .board-list {
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    }
+
+    .board-panel:fullscreen .board-item {
+      grid-template-columns: clamp(110px, 16vw, 190px) minmax(0, 1fr) auto;
+    }
+
     .board-summary {
       margin: 0 0 14px;
       color: var(--text-muted);
@@ -284,12 +313,23 @@
       border-radius: 9px;
     }
 
-    .board-item img {
+    .board-item .image-preview {
       width: 58px;
       aspect-ratio: 63 / 88;
       border-radius: 5px;
+    }
+
+    .board-item img {
+      display: block;
+      width: 100%;
+      height: 100%;
       object-fit: cover;
       background: var(--input-bg);
+    }
+
+    .board-panel:fullscreen .board-item .image-preview {
+      width: 100%;
+      border-radius: 7px;
     }
 
     .board-item h4 {
@@ -359,6 +399,46 @@
     .attribution a { color: inherit; }
     .print-area { display: none; }
 
+    .image-preview-dialog {
+      width: fit-content;
+      max-width: min(92vw, 760px);
+      max-height: 92vh;
+      padding: 14px;
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      background: var(--card-bg);
+      color: var(--text-main);
+    }
+
+    .image-preview-dialog::backdrop {
+      background: rgba(0, 0, 0, 0.82);
+    }
+
+    .image-preview-dialog img {
+      display: block;
+      max-width: 100%;
+      max-height: calc(92vh - 72px);
+      margin: 0 auto;
+      object-fit: contain;
+      border-radius: 8px;
+    }
+
+    .preview-dialog-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 10px;
+    }
+
+    .preview-dialog-header strong {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .preview-dialog-close { flex: 0 0 auto; }
+
     @media (max-width: 850px) {
       .workspace { grid-template-columns: 1fr; }
       .board-panel { position: static; grid-row: 1; }
@@ -373,7 +453,8 @@
       .panel { padding: 14px; }
       .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
       .board-item { grid-template-columns: 48px minmax(0, 1fr) auto; gap: 8px; }
-      .board-item img { width: 48px; }
+      .board-item .image-preview { width: 48px; }
+      .board-panel:fullscreen .board-item { grid-template-columns: minmax(90px, 28vw) minmax(0, 1fr) auto; }
       .quantity-controls { gap: 3px; }
     }
 
@@ -449,6 +530,7 @@
         <p class="board-summary" id="board-summary">Your board is saved in this browser.</p>
         <div class="board-list" id="board-list"></div>
         <div class="board-actions">
+          <button class="button button-quiet" id="fullscreen-board" type="button" aria-pressed="false">Fullscreen board</button>
           <button class="button button-primary" id="print-board" type="button" disabled>Print tokens</button>
           <button class="button button-quiet" id="clear-board" type="button" disabled>Clear board</button>
         </div>
@@ -459,6 +541,14 @@
   </main>
 
   <section class="print-area" id="print-area" aria-label="Printable tokens"></section>
+
+  <dialog class="image-preview-dialog" id="image-preview" aria-label="Token image preview">
+    <div class="preview-dialog-header">
+      <strong id="preview-caption"></strong>
+      <button class="button button-quiet preview-dialog-close" id="preview-close" type="button" aria-label="Close image preview">Close</button>
+    </div>
+    <img id="preview-image" alt="">
+  </dialog>
 
   <script>
     const TOKEN_SEARCH_URL = 'https://api.scryfall.com/cards/search';
@@ -475,7 +565,13 @@
       boardSummary: document.getElementById('board-summary'),
       print: document.getElementById('print-board'),
       clear: document.getElementById('clear-board'),
+      fullscreen: document.getElementById('fullscreen-board'),
+      boardPanel: document.querySelector('.board-panel'),
       printArea: document.getElementById('print-area'),
+      preview: document.getElementById('image-preview'),
+      previewImage: document.getElementById('preview-image'),
+      previewCaption: document.getElementById('preview-caption'),
+      previewClose: document.getElementById('preview-close'),
       themeToggle: document.getElementById('theme-toggle')
     };
 
@@ -542,6 +638,33 @@
       return button;
     }
 
+    function makeImagePreview(card, size = 'small') {
+      const src = imageUrl(card, size);
+      if (!src) return null;
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'image-preview';
+      button.setAttribute('aria-label', `Enlarge ${card.name}`);
+      const image = document.createElement('img');
+      image.src = src;
+      image.alt = card.name;
+      image.loading = 'lazy';
+      image.decoding = 'async';
+      button.append(image);
+      button.addEventListener('click', () => openImagePreview(card));
+      return button;
+    }
+
+    function openImagePreview(card) {
+      const src = imageUrl(card, 'large') || imageUrl(card, 'normal');
+      if (!src) return;
+      elements.previewCaption.textContent = card.name;
+      elements.previewImage.src = src;
+      elements.previewImage.alt = card.name;
+      elements.preview.showModal();
+    }
+
     function addToBoard(card) {
       const savedCard = {
         id: card.id,
@@ -573,15 +696,8 @@
       tokens.forEach(card => {
         const article = document.createElement('article');
         article.className = 'token-card';
-        const src = imageUrl(card);
-        if (src) {
-          const image = document.createElement('img');
-          image.src = src;
-          image.alt = card.name;
-          image.loading = 'lazy';
-          image.decoding = 'async';
-          article.append(image);
-        }
+        const preview = makeImagePreview(card);
+        if (preview) article.append(preview);
 
         const content = document.createElement('div');
         content.className = 'token-card-content';
@@ -611,14 +727,8 @@
         total += item.quantity;
         const article = document.createElement('article');
         article.className = 'board-item';
-        const src = imageUrl(item.card);
-        if (src) {
-          const image = document.createElement('img');
-          image.src = src;
-          image.alt = '';
-          image.loading = 'lazy';
-          article.append(image);
-        }
+        const preview = makeImagePreview(item.card);
+        if (preview) article.append(preview);
 
         const details = document.createElement('div');
         const name = document.createElement('h4');
@@ -772,6 +882,40 @@
     });
 
     elements.print.addEventListener('click', () => window.print());
+
+    elements.previewClose.addEventListener('click', () => elements.preview.close());
+    elements.preview.addEventListener('click', event => {
+      if (event.target === elements.preview) elements.preview.close();
+    });
+    elements.preview.addEventListener('close', () => {
+      elements.previewImage.removeAttribute('src');
+      elements.previewImage.alt = '';
+    });
+
+    function updateFullscreenButton() {
+      const isFullscreen = document.fullscreenElement === elements.boardPanel;
+      elements.fullscreen.textContent = isFullscreen ? 'Exit fullscreen' : 'Fullscreen board';
+      elements.fullscreen.setAttribute('aria-pressed', String(isFullscreen));
+      elements.fullscreen.setAttribute('aria-label', isFullscreen ? 'Exit fullscreen board' : 'Show board fullscreen');
+    }
+
+    elements.fullscreen.addEventListener('click', async () => {
+      try {
+        if (document.fullscreenElement === elements.boardPanel) {
+          await document.exitFullscreen();
+        } else if (elements.boardPanel.requestFullscreen) {
+          await elements.boardPanel.requestFullscreen();
+        } else {
+          throw new Error('Fullscreen is not supported by this browser.');
+        }
+        updateFullscreenButton();
+      } catch (error) {
+        setNotice(`Could not change fullscreen mode: ${error.message}`, true);
+      }
+    });
+
+    document.addEventListener('fullscreenchange', updateFullscreenButton);
+    elements.boardPanel.addEventListener('fullscreenchange', updateFullscreenButton);
 
     renderBoard();
     loadTokens();
