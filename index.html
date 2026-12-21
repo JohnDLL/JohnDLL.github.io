@@ -22,10 +22,14 @@
         lines: [],
         commuterRailRoutes: [],
         stations: [],
+        allStations: [],
         predictions: {},
         selectedLineIdx: '',
         selectedCommuterRailRouteIdx: '',
         selectedStationIdx: '',
+        stationSearch: '',
+        globalStationsLoading: true,
+        stationSearchError: null,
         loading: false,
         error: null,
         
@@ -40,6 +44,7 @@
         // Leaflet Map instance & Layer Tracking
         map: null,
         markersGroup: null,
+        routeGroup: null,
 
         async init() {
           this.updateClock();
@@ -52,6 +57,7 @@
 
           // Initialize Leaflet Map focused on Boston
           this.map = L.map('map-container').setView([42.3601, -71.0589], 12);
+          this.routeGroup = L.layerGroup().addTo(this.map);
           this.markersGroup = L.layerGroup().addTo(this.map);
           this.updateMapTiles();
 
@@ -96,8 +102,30 @@
               processed.push({ id: "CommuterRail", name: "Commuter Rail", color: "#80276C", ids: [], isCommuterRail: true });
             }
             this.lines = processed.sort((a, b) => a.name.localeCompare(b.name));
+
+            try {
+              const stopsResponse = await fetch(`${BASE_URL}/stops?filter[location_type]=1&page[limit]=1000`);
+              if (!stopsResponse.ok) throw new Error("Failed to load the station directory.");
+              const stopsJson = await stopsResponse.json();
+              this.allStations = stopsJson.data
+                .filter(stop => stop.attributes.latitude !== null && stop.attributes.longitude !== null)
+                .map(stop => ({
+                  id: stop.id,
+                  name: stop.attributes.name,
+                  lat: stop.attributes.latitude,
+                  lng: stop.attributes.longitude
+                }))
+                .sort((a, b) => a.name.localeCompare(b.name));
+              this.stationSearchError = null;
+            } catch (err) {
+              this.stationSearchError = err.message;
+            } finally {
+              this.globalStationsLoading = false;
+            }
           } catch (err) {
             this.error = err.message;
+            this.stationSearchError = err.message;
+            this.globalStationsLoading = false;
           }
         },
 
@@ -126,8 +154,10 @@
           this.stations = [];
           this.selectedCommuterRailRouteIdx = '';
           this.selectedStationIdx = '';
+          this.stationSearch = '';
           this.predictions = {};
           this.stopTimer();
+          this.routeGroup.clearLayers();
           this.markersGroup.clearLayers();
           
           const line = this.lines[this.selectedLineIdx];
@@ -140,8 +170,10 @@
         async handleCommuterRailRouteChange() {
           this.stations = [];
           this.selectedStationIdx = '';
+          this.stationSearch = '';
           this.predictions = {};
           this.stopTimer();
+          this.routeGroup.clearLayers();
           this.markersGroup.clearLayers();
 
           const route = this.commuterRailRoutes[this.selectedCommuterRailRouteIdx];
@@ -156,11 +188,20 @@
           const map = {};
 
           try {
-            for (const routeId of line.ids) {
-              const res = await fetch(`${BASE_URL}/stops?filter[route]=${routeId}&filter[location_type]=1`);
-              if (!res.ok) throw new Error(`Failed to load stations for ${routeId}`);
-              const json = await res.json();
-              json.data.forEach(s => {
+            const routeData = await Promise.all(line.ids.map(async routeId => {
+              const [stopsResponse, shapesResponse] = await Promise.all([
+                fetch(`${BASE_URL}/stops?filter[route]=${encodeURIComponent(routeId)}&filter[location_type]=1`),
+                fetch(`${BASE_URL}/shapes?filter[route]=${encodeURIComponent(routeId)}&page[limit]=1000`)
+              ]);
+              if (!stopsResponse.ok) throw new Error(`Failed to load stations for ${routeId}`);
+              if (!shapesResponse.ok) throw new Error(`Failed to load route path for ${routeId}`);
+              const [stops, shapes] = await Promise.all([stopsResponse.json(), shapesResponse.json()]);
+              return { stops: stops.data, shapes: shapes.data };
+            }));
+
+            const seenPolylines = new Set();
+            const routeShapes = routeData.flatMap(({ stops, shapes }) => {
+              stops.forEach(s => {
                 const sId = s.id.trim();
                 if (!map[sId]) {
                   map[sId] = { 
@@ -171,7 +212,14 @@
                   };
                 }
               });
-            }
+              return shapes
+                .map(shape => shape.attributes.polyline)
+                .filter(polyline => {
+                  if (!polyline || seenPolylines.has(polyline)) return false;
+                  seenPolylines.add(polyline);
+                  return true;
+                });
+            });
 
             const geoList = GEOGRAPHIC_ORDER[line.id] || [];
             this.stations = Object.values(map).sort((a, b) => {
@@ -181,6 +229,21 @@
               if (idxA !== -1) return -1;
               if (idxB !== -1) return 1;
               return a.name.localeCompare(b.name);
+            });
+
+            const routeCoordinates = [];
+            routeShapes.forEach(encodedPolyline => {
+              const coordinates = this.decodePolyline(encodedPolyline);
+              if (coordinates.length > 1) {
+                routeCoordinates.push(...coordinates);
+                L.polyline(coordinates, {
+                  color: line.color,
+                  weight: 5,
+                  opacity: 0.85,
+                  lineCap: 'round',
+                  lineJoin: 'round'
+                }).addTo(this.routeGroup);
+              }
             });
 
             // Plot stops onto Leaflet Map layer
@@ -202,6 +265,7 @@
 
                 // Add pointer reference to match dropdown shifts on click
                 circleMarker.on('click', () => {
+                  this.stationSearch = '';
                   this.selectedStationIdx = index;
                   this.handleStationChange(false); // False tells it not to loop center view logic
                 });
@@ -212,8 +276,9 @@
             });
 
             // Adjust window bounding box view to fit newly plotted line
-            if (coords.length > 0) {
-              this.map.fitBounds(coords, { padding: [30, 30] });
+            const boundsCoordinates = routeCoordinates.length > 0 ? routeCoordinates : coords;
+            if (boundsCoordinates.length > 0) {
+              this.map.fitBounds(boundsCoordinates, { padding: [30, 30] });
             }
 
           } catch (err) {
@@ -223,8 +288,105 @@
           }
         },
 
+        filteredStations() {
+          const query = this.stationSearch.trim().toLocaleLowerCase();
+          return this.allStations
+            .map(station => ({ station }))
+            .filter(({ station }) => station.name.toLocaleLowerCase().includes(query));
+        },
+
+        async selectNetworkStation(station) {
+          this.error = null;
+          this.stopTimer();
+          this.stations = [];
+          this.selectedStationIdx = '';
+          this.predictions = {};
+          this.routeGroup.clearLayers();
+          this.markersGroup.clearLayers();
+          this.loading = true;
+
+          try {
+            const response = await fetch(`${BASE_URL}/routes?filter[stop]=${encodeURIComponent(station.id)}&page[limit]=1000`);
+            if (!response.ok) throw new Error(`Failed to find a transit line for ${station.name}.`);
+            const routeData = await response.json();
+            const candidates = routeData.data
+              .filter(route => [0, 1, 2].includes(route.attributes.type))
+              .map(route => {
+                const line = this.lines.find(item => item.ids.includes(route.id));
+                const commuterRailRoute = this.commuterRailRoutes.find(item => item.id === route.id);
+                return line ? { route, line, commuterRailRoute } : null;
+              })
+              .filter(candidate => candidate !== null);
+
+            if (candidates.length === 0) throw new Error(`No tracked transit line serves ${station.name}.`);
+
+            const currentLine = this.lines[this.selectedLineIdx];
+            const currentRouteId = currentLine?.isCommuterRail
+              ? this.commuterRailRoutes[this.selectedCommuterRailRouteIdx]?.id
+              : null;
+            const selection = candidates.find(candidate =>
+              candidate.line.id === currentLine?.id &&
+              (!candidate.line.isCommuterRail || candidate.route.id === currentRouteId)
+            ) || candidates.find(candidate => candidate.line.isCommuterRail) || candidates[0];
+            const lineIndex = this.lines.indexOf(selection.line);
+
+            this.selectedLineIdx = String(lineIndex);
+            this.selectedCommuterRailRouteIdx = selection.line.isCommuterRail
+              ? String(this.commuterRailRoutes.indexOf(selection.commuterRailRoute))
+              : '';
+
+            await this.loadStations(selection.line.isCommuterRail ? selection.commuterRailRoute : selection.line);
+            if (this.error) return;
+
+            let stationIndex = this.stations.findIndex(item => item.id === station.id);
+            if (stationIndex === -1) {
+              stationIndex = this.stations.findIndex(item => item.name === station.name);
+            }
+            if (stationIndex === -1) throw new Error(`Could not load ${station.name} for the selected line.`);
+
+            this.stationSearch = '';
+            this.selectedStationIdx = String(stationIndex);
+            await this.handleStationChange(true);
+          } catch (err) {
+            this.error = err.message;
+          } finally {
+            this.loading = false;
+          }
+        },
+
+        decodePolyline(encoded) {
+          let index = 0;
+          let latitude = 0;
+          let longitude = 0;
+          const coordinates = [];
+
+          const decodeValue = () => {
+            let result = 0;
+            let shift = 0;
+            let byte;
+            do {
+              if (index >= encoded.length) throw new Error("Invalid route geometry.");
+              byte = encoded.charCodeAt(index++) - 63;
+              if (byte < 0 || byte > 63 || shift > 30) throw new Error("Invalid route geometry.");
+              result |= (byte & 0x1f) << shift;
+              shift += 5;
+            } while (byte >= 0x20);
+
+            return result & 1 ? ~(result >> 1) : result >> 1;
+          };
+
+          while (index < encoded.length) {
+            latitude += decodeValue();
+            longitude += decodeValue();
+            coordinates.push([latitude * 1e-5, longitude * 1e-5]);
+          }
+
+          return coordinates;
+        },
+
         async handleStationChange(panToMarker = true) {
           this.stopTimer();
+          this.stationSearch = '';
           if (this.selectedStationIdx === '') return;
           
           const station = this.stations[this.selectedStationIdx];
@@ -559,6 +721,54 @@
       background-size: 16px;
       outline: none;
     }
+    .station-search-input {
+      width: 100%;
+      padding: 12px 16px;
+      font-size: 16px;
+      font-weight: 500;
+      border-radius: 10px;
+      border: 1px solid var(--border-color);
+      background-color: var(--select-bg);
+      color: var(--text-main);
+      outline: none;
+    }
+    .station-search-input:focus { border-color: var(--accent-blue); background-color: var(--card-bg); }
+    .station-search-results {
+      display: grid;
+      gap: 6px;
+      max-height: 240px;
+      margin-top: 8px;
+      overflow-y: auto;
+    }
+    .station-search-status {
+      margin: 8px 0 0;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+    .station-search-result {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      background: var(--card-bg);
+      color: var(--text-main);
+      text-align: left;
+      cursor: pointer;
+    }
+    .station-search-result:hover,
+    .station-search-result[aria-selected="true"] {
+      border-color: var(--accent-blue);
+      background: var(--select-bg);
+    }
+    .station-search-result-hint {
+      color: var(--text-muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
     :root.light-mode select {
       background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23606770' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
     }
@@ -667,6 +877,23 @@
           </select>
         </div>
 
+        <div class="form-group">
+          <label for="station-search">Search All Stations</label>
+          <input id="station-search" class="station-search-input" type="search" x-model="stationSearch" placeholder="Search any MBTA station">
+          <div class="station-search-results" role="listbox" aria-label="Matching stations" x-show="stationSearch.trim() && !globalStationsLoading && !stationSearchError">
+            <template x-for="item in filteredStations()" :key="item.station.id">
+              <button type="button" class="station-search-result" role="option"
+                      @click="selectNetworkStation(item.station)">
+                <span x-text="item.station.name"></span>
+                <span class="station-search-result-hint">Select station →</span>
+              </button>
+            </template>
+            <div class="station-search-status" x-show="filteredStations().length === 0">No stations match your search.</div>
+          </div>
+          <div class="station-search-status" x-show="globalStationsLoading">Loading all MBTA stations…</div>
+          <div class="station-search-status" x-show="stationSearchError" x-text="stationSearchError"></div>
+        </div>
+
         <div class="form-group" x-show="lines[selectedLineIdx]?.isCommuterRail" x-transition>
           <label>Select Commuter Rail Line</label>
           <select x-model="selectedCommuterRailRouteIdx" @change="handleCommuterRailRouteChange()">
@@ -678,8 +905,8 @@
         </div>
 
         <div class="form-group" x-show="stations.length > 0" x-transition>
-          <label>Select Station</label>
-          <select x-model="selectedStationIdx" @change="handleStationChange(true)">
+          <label for="station-select">Select Station</label>
+          <select id="station-select" x-model="selectedStationIdx" @change="handleStationChange(true)">
             <option value="">-- Choose a Station --</option>
             <template x-for="(station, index) in stations" :key="station.id">
               <option :value="index" x-text="station.name"></option>
