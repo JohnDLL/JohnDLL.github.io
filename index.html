@@ -20,9 +20,11 @@
     document.addEventListener('alpine:init', () => {
       Alpine.data('trackerApp', () => ({
         lines: [],
+        commuterRailRoutes: [],
         stations: [],
         predictions: {},
         selectedLineIdx: '',
+        selectedCommuterRailRouteIdx: '',
         selectedStationIdx: '',
         loading: false,
         error: null,
@@ -60,10 +62,11 @@
             
             let hasGreen = false;
             const processed = [];
+            const commuterRailRoutes = [];
 
             json.data.forEach(r => {
               if (r.attributes.type === 2) {
-                processed.push({
+                commuterRailRoutes.push({
                   id: r.id,
                   name: r.attributes.long_name,
                   color: r.attributes.color ? `#${r.attributes.color}` : "#80276C",
@@ -88,6 +91,10 @@
             });
 
             processed.push({ id: "Red", name: "Red Line (inc. Mattapan)", color: "#DA291C", ids: ["Red", "Mattapan"] });
+            this.commuterRailRoutes = commuterRailRoutes.sort((a, b) => a.name.localeCompare(b.name));
+            if (this.commuterRailRoutes.length > 0) {
+              processed.push({ id: "CommuterRail", name: "Commuter Rail", color: "#80276C", ids: [], isCommuterRail: true });
+            }
             this.lines = processed.sort((a, b) => a.name.localeCompare(b.name));
           } catch (err) {
             this.error = err.message;
@@ -117,6 +124,7 @@
 
         async handleLineChange() {
           this.stations = [];
+          this.selectedCommuterRailRouteIdx = '';
           this.selectedStationIdx = '';
           this.predictions = {};
           this.stopTimer();
@@ -124,7 +132,25 @@
           
           const line = this.lines[this.selectedLineIdx];
           if (!line) return;
+          if (line.isCommuterRail) return;
 
+          await this.loadStations(line);
+        },
+
+        async handleCommuterRailRouteChange() {
+          this.stations = [];
+          this.selectedStationIdx = '';
+          this.predictions = {};
+          this.stopTimer();
+          this.markersGroup.clearLayers();
+
+          const route = this.commuterRailRoutes[this.selectedCommuterRailRouteIdx];
+          if (!route) return;
+
+          await this.loadStations(route);
+        },
+
+        async loadStations(line) {
           this.loading = true;
           this.error = null;
           const map = {};
@@ -231,7 +257,10 @@
         },
 
         async fetchLivePredictions() {
-          const line = this.lines[this.selectedLineIdx];
+          const selectedLine = this.lines[this.selectedLineIdx];
+          const line = selectedLine?.isCommuterRail
+            ? this.commuterRailRoutes[this.selectedCommuterRailRouteIdx]
+            : selectedLine;
           const station = this.stations[this.selectedStationIdx];
           if (!line || !station) return;
 
@@ -634,6 +663,16 @@
             <option value="">-- Choose a Line --</option>
             <template x-for="(line, index) in lines" :key="line.id">
               <option :value="index" x-text="line.name"></option>
+            </template>
+          </select>
+        </div>
+
+        <div class="form-group" x-show="lines[selectedLineIdx]?.isCommuterRail" x-transition>
+          <label>Select Commuter Rail Line</label>
+          <select x-model="selectedCommuterRailRouteIdx" @change="handleCommuterRailRouteChange()">
+            <option value="">-- Choose a Rail Line --</option>
+            <template x-for="(route, index) in commuterRailRoutes" :key="route.id">
+              <option :value="index" x-text="route.name"></option>
             </template>
           </select>
         </div>
