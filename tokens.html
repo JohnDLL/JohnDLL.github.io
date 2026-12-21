@@ -279,17 +279,210 @@
       inset: 0;
       z-index: 100;
       overflow: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      padding: clamp(18px, 3vw, 44px);
       border: 0;
       border-radius: 0;
+      background:
+        radial-gradient(ellipse at 85% 0%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 38rem),
+        var(--bg-color);
+    }
+
+    .board-panel:fullscreen .panel-heading {
+      width: min(1440px, 100%);
+      margin: 0 auto;
+      align-items: center;
+    }
+
+    .board-panel:fullscreen .panel-heading h3 {
+      font-size: clamp(26px, 4vw, 38px);
+      letter-spacing: -0.7px;
+    }
+
+    .board-panel:fullscreen #board-count {
+      padding: 8px 13px;
+      border: 1px solid var(--border-color);
+      border-radius: 999px;
+      background: var(--card-bg);
+      font-size: 15px;
+    }
+
+    .board-panel:fullscreen .board-summary {
+      width: min(1440px, 100%);
+      margin: -16px auto 0;
+      font-size: 14px;
+    }
+
+    .board-search {
+      display: none;
+    }
+
+    .board-panel:fullscreen .board-search {
+      display: block;
+      width: min(1440px, 100%);
+      margin: 0 auto;
+      padding: clamp(14px, 2vw, 22px);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      background: color-mix(in srgb, var(--card-bg) 92%, transparent);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+    }
+
+    .board-search-heading {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .board-search-heading h4 {
+      margin: 0;
+      font-size: 16px;
+    }
+
+    .board-search-heading span,
+    .board-search-status {
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    .board-search-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .board-search-row input {
+      width: 100%;
+      min-width: 0;
+      padding: 12px 14px;
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      background: var(--input-bg);
+      color: var(--text-main);
+    }
+
+    .board-search-row input:focus {
+      border-color: var(--accent);
+      outline: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
+      outline-offset: 1px;
+    }
+
+    .board-search-status {
+      min-height: 18px;
+      margin: 10px 0 0;
+    }
+
+    .board-search-status.error { color: var(--danger); }
+
+    .board-search-results {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .board-search-result {
+      display: grid;
+      grid-template-columns: 46px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      padding: 8px;
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
       background: var(--bg-color);
     }
 
+    .board-search-result .image-preview {
+      width: 46px;
+      aspect-ratio: 63 / 88;
+      border-radius: 5px;
+    }
+
+    .board-search-result h5 {
+      margin: 0 0 3px;
+      font-size: 13px;
+      line-height: 1.3;
+    }
+
+    .board-search-result p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 11px;
+      line-height: 1.3;
+    }
+
+    .board-search-result .button {
+      padding: 7px 9px;
+      white-space: nowrap;
+    }
+
     .board-panel:fullscreen .board-list {
-      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      width: min(1440px, 100%);
+      flex: 1;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+      align-content: start;
+      gap: 14px;
+      margin: 0 auto;
     }
 
     .board-panel:fullscreen .board-item {
-      grid-template-columns: clamp(110px, 16vw, 190px) minmax(0, 1fr) auto;
+      grid-template-columns: clamp(84px, 9vw, 120px) minmax(0, 1fr);
+      gap: 12px;
+      padding: 12px;
+      border-radius: 13px;
+      background: var(--card-bg);
+      box-shadow: 0 5px 16px rgba(0, 0, 0, 0.1);
+    }
+
+    .board-panel:fullscreen .board-item h4 {
+      margin-bottom: 6px;
+      font-size: 16px;
+    }
+
+    .board-panel:fullscreen .board-item p {
+      font-size: 13px;
+    }
+
+    .board-panel:fullscreen .quantity-controls {
+      grid-column: 2;
+      justify-content: flex-start;
+      margin-top: 2px;
+    }
+
+    .board-panel:fullscreen .quantity-controls .button {
+      min-width: 38px;
+      padding: 7px 10px;
+      font-size: 16px;
+    }
+
+    .board-panel:fullscreen .board-actions {
+      position: sticky;
+      bottom: 0;
+      z-index: 1;
+      justify-content: flex-end;
+      width: min(1440px, 100%);
+      margin: auto auto 0;
+      padding: 12px;
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      background: color-mix(in srgb, var(--card-bg) 94%, transparent);
+      box-shadow: 0 0 24px rgba(0, 0, 0, 0.12);
+      backdrop-filter: blur(12px);
+    }
+
+    .board-panel:fullscreen .board-actions .button {
+      flex: 0 0 auto;
+      min-width: 140px;
+      padding: 10px 14px;
+    }
+
+    .board-panel:fullscreen .empty-state {
+      grid-column: 1 / -1;
+      padding: 32px;
+      background: var(--card-bg);
     }
 
     .board-summary {
@@ -454,7 +647,12 @@
       .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
       .board-item { grid-template-columns: 48px minmax(0, 1fr) auto; gap: 8px; }
       .board-item .image-preview { width: 48px; }
-      .board-panel:fullscreen .board-item { grid-template-columns: minmax(90px, 28vw) minmax(0, 1fr) auto; }
+      .board-panel:fullscreen .board-item { grid-template-columns: minmax(72px, 24vw) minmax(0, 1fr); }
+      .board-panel:fullscreen .board-actions { flex-wrap: wrap; }
+      .board-panel:fullscreen .board-actions .button { flex: 1 1 120px; min-width: 0; }
+      .board-search-heading span { display: none; }
+      .board-search-result { grid-template-columns: 38px minmax(0, 1fr) auto; gap: 8px; }
+      .board-search-result .image-preview { width: 38px; }
       .quantity-controls { gap: 3px; }
     }
 
@@ -528,6 +726,18 @@
           <span class="result-count" id="board-count">0 tokens</span>
         </div>
         <p class="board-summary" id="board-summary">Your board is saved in this browser.</p>
+        <section class="board-search" aria-labelledby="board-search-title">
+          <div class="board-search-heading">
+            <h4 id="board-search-title">Add tokens</h4>
+            <span>Search without leaving your board</span>
+          </div>
+          <form class="board-search-row" id="board-search-form" role="search">
+            <input id="board-search-input" type="search" placeholder="Search tokens, e.g. Treasure or Goblin" aria-label="Search tokens to add to your board" autocomplete="off">
+            <button class="button button-primary" type="submit">Search</button>
+          </form>
+          <p class="board-search-status" id="board-search-status" role="status" aria-live="polite">Search for a token to add it to your board.</p>
+          <div class="board-search-results" id="board-search-results"></div>
+        </section>
         <div class="board-list" id="board-list"></div>
         <div class="board-actions">
           <button class="button button-quiet" id="fullscreen-board" type="button" aria-pressed="false">Fullscreen board</button>
@@ -563,6 +773,10 @@
       board: document.getElementById('board-list'),
       boardCount: document.getElementById('board-count'),
       boardSummary: document.getElementById('board-summary'),
+      boardSearchForm: document.getElementById('board-search-form'),
+      boardSearchInput: document.getElementById('board-search-input'),
+      boardSearchStatus: document.getElementById('board-search-status'),
+      boardSearchResults: document.getElementById('board-search-results'),
       print: document.getElementById('print-board'),
       clear: document.getElementById('clear-board'),
       fullscreen: document.getElementById('fullscreen-board'),
@@ -583,6 +797,9 @@
     let requestController = null;
     let searchTimeout = null;
     let searchVersion = 0;
+    let boardSearchTimeout = null;
+    let boardSearchController = null;
+    let boardSearchVersion = 0;
 
     function setNotice(message, isError = false) {
       elements.notice.textContent = message;
@@ -680,6 +897,70 @@
       else board.push({ card: savedCard, quantity: 1 });
       saveBoard();
       renderBoard();
+    }
+
+    function renderBoardSearchResults(cards) {
+      elements.boardSearchResults.replaceChildren();
+      cards.forEach(card => {
+        const result = document.createElement('article');
+        result.className = 'board-search-result';
+        const preview = makeImagePreview(card);
+        if (preview) result.append(preview);
+
+        const details = document.createElement('div');
+        const name = document.createElement('h5');
+        name.textContent = card.name;
+        const type = document.createElement('p');
+        type.textContent = card.type_line || 'Token';
+        details.append(name, type);
+        result.append(details);
+        result.append(makeButton('Add', 'button button-primary', () => {
+          addToBoard(card);
+          elements.boardSearchStatus.textContent = `${card.name} added to your board. Search again to add more.`;
+          elements.boardSearchInput.focus();
+        }, `Add ${card.name} to board`));
+        elements.boardSearchResults.append(result);
+      });
+    }
+
+    async function searchBoardTokens() {
+      const query = elements.boardSearchInput.value.trim();
+      if (boardSearchController) boardSearchController.abort();
+      const version = ++boardSearchVersion;
+      elements.boardSearchResults.replaceChildren();
+
+      if (!query) {
+        elements.boardSearchStatus.textContent = 'Enter a token name or type to search.';
+        elements.boardSearchStatus.classList.remove('error');
+        return;
+      }
+
+      const controller = new AbortController();
+      boardSearchController = controller;
+      elements.boardSearchStatus.textContent = 'Searching token catalog…';
+      elements.boardSearchStatus.classList.remove('error');
+
+      try {
+        const response = await fetch(makeSearchUrl(query), { signal: controller.signal });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.details || `Token search failed (${response.status}).`);
+        if (controller.signal.aborted || version !== boardSearchVersion) return;
+
+        const matches = result.data || [];
+        renderBoardSearchResults(matches.slice(0, 8));
+        if (matches.length === 0) {
+          elements.boardSearchStatus.textContent = 'No matching tokens. Try a different name or type.';
+        } else if (result.total_cards > 8) {
+          elements.boardSearchStatus.textContent = `${result.total_cards.toLocaleString()} matches. Showing the first 8; refine your search for more specific results.`;
+        } else {
+          elements.boardSearchStatus.textContent = `${result.total_cards} ${result.total_cards === 1 ? 'match' : 'matches'}.`;
+        }
+      } catch (error) {
+        if (error.name !== 'AbortError' && version === boardSearchVersion) {
+          elements.boardSearchStatus.textContent = error.message || 'Could not search tokens. Please try again.';
+          elements.boardSearchStatus.classList.add('error');
+        }
+      }
     }
 
     function updateQuantity(id, amount) {
@@ -874,6 +1155,17 @@
       if (nextPage && !loading) loadTokens(nextPage, true);
     });
 
+    elements.boardSearchForm.addEventListener('submit', event => {
+      event.preventDefault();
+      clearTimeout(boardSearchTimeout);
+      searchBoardTokens();
+    });
+
+    elements.boardSearchInput.addEventListener('input', () => {
+      clearTimeout(boardSearchTimeout);
+      boardSearchTimeout = setTimeout(searchBoardTokens, 300);
+    });
+
     elements.clear.addEventListener('click', () => {
       if (!board.length || !window.confirm('Clear every token from your board?')) return;
       board = [];
@@ -905,6 +1197,7 @@
           await document.exitFullscreen();
         } else if (elements.boardPanel.requestFullscreen) {
           await elements.boardPanel.requestFullscreen();
+          elements.boardSearchInput.focus();
         } else {
           throw new Error('Fullscreen is not supported by this browser.');
         }

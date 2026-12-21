@@ -54,7 +54,7 @@
           this.updateMapTiles();
 
           try {
-            const res = await fetch(`${BASE_URL}/routes?filter[type]=0,1`);
+            const res = await fetch(`${BASE_URL}/routes?filter[type]=0,1,2`);
             if (!res.ok) throw new Error("Failed to load routes.");
             const json = await res.json();
             
@@ -62,6 +62,15 @@
             const processed = [];
 
             json.data.forEach(r => {
+              if (r.attributes.type === 2) {
+                processed.push({
+                  id: r.id,
+                  name: r.attributes.long_name,
+                  color: r.attributes.color ? `#${r.attributes.color}` : "#80276C",
+                  ids: [r.id]
+                });
+                return;
+              }
               if (r.id === "Mattapan") return;
               if (r.id.startsWith("Green-")) {
                 if (!hasGreen) {
