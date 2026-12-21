@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#121214">
+  <title>MTG Commander Token Generator</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-color: #121214;
+      --card-bg: #1a1a1e;
+      --text-main: #f4f6f9;
+      --text-muted: #a0a5b0;
+      --border-color: #2d2f34;
+      --accent: #8b5cf6;
+      --input-bg: #222226;
+      --danger: #fca5a5;
+    }
+
+    :root.light-mode {
+      color-scheme: light;
+      --bg-color: #f4f6f9;
+      --card-bg: #ffffff;
+      --text-main: #1c1e21;
+      --text-muted: #606770;
+      --border-color: #e1e4e8;
+      --accent: #5b21b6;
+      --input-bg: #fafbfc;
+      --danger: #9b1c1c;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg-color);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    button, input { font: inherit; }
+    button { color: inherit; }
+
+    .site-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px max(20px, calc((100vw - 1440px) / 2));
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .site-header h1 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: -0.3px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .page-menu { position: relative; }
+
+    .page-menu summary, .theme-toggle, .button {
+      border: 1px solid var(--border-color);
+      border-radius: 9px;
+      background: var(--card-bg);
+      color: var(--text-main);
+      cursor: pointer;
+    }
+
+    .page-menu summary {
+      list-style: none;
+      padding: 9px 12px;
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .page-menu summary::-webkit-details-marker { display: none; }
+    .page-menu summary::after { content: " ▾"; color: var(--text-muted); }
+
+    .page-menu[open] > div {
+      position: absolute;
+      z-index: 5;
+      top: calc(100% + 8px);
+      right: 0;
+      min-width: 190px;
+      padding: 6px;
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      background: var(--card-bg);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+    }
+
+    .page-menu a {
+      display: block;
+      padding: 10px 12px;
+      border-radius: 6px;
+      color: var(--text-main);
+      text-decoration: none;
+    }
+
+    .page-menu a:hover { background: var(--border-color); }
+
+    .theme-toggle {
+      min-width: 42px;
+      padding: 8px 10px;
+    }
+
+    main {
+      width: min(1440px, 100%);
+      margin: 0 auto;
+      padding: 24px 20px 48px;
+    }
+
+    .intro {
+      margin-bottom: 22px;
+    }
+
+    .intro h2 {
+      margin: 0 0 6px;
+      font-size: clamp(24px, 4vw, 32px);
+    }
+
+    .intro p, .attribution { color: var(--text-muted); }
+    .intro p { margin: 0; line-height: 1.5; }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.85fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .panel {
+      min-width: 0;
+      padding: 18px;
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      background: var(--card-bg);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    }
+
+    .panel-heading {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .panel-heading h3 {
+      margin: 0;
+      font-size: 18px;
+    }
+
+    .muted, .result-count { color: var(--text-muted); font-size: 13px; }
+
+    .search-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .search-row input {
+      width: 100%;
+      min-width: 0;
+      padding: 11px 12px;
+      border: 1px solid var(--border-color);
+      border-radius: 9px;
+      background: var(--input-bg);
+      color: var(--text-main);
+    }
+
+    .button {
+      padding: 9px 12px;
+      font-weight: 650;
+      transition: filter 0.15s ease;
+    }
+
+    .button:hover:not(:disabled) { filter: brightness(1.12); }
+    .button:disabled { cursor: not-allowed; opacity: 0.55; }
+
+    .button-primary {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .button-quiet {
+      background: transparent;
+    }
+
+    .catalog-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+      gap: 14px;
+    }
+
+    .token-card {
+      display: flex;
+      min-width: 0;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      background: var(--bg-color);
+    }
+
+    .token-card img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 63 / 88;
+      object-fit: cover;
+      background: var(--input-bg);
+    }
+
+    .token-card-content {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px;
+    }
+
+    .token-card h4 {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.3;
+    }
+
+    .token-type {
+      min-height: 2.4em;
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 12px;
+      line-height: 1.2;
+    }
+
+    .token-stats {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .token-card .button { margin-top: auto; }
+
+    .catalog-footer {
+      display: flex;
+      justify-content: center;
+      padding-top: 16px;
+    }
+
+    .board-panel {
+      position: sticky;
+      top: 16px;
+    }
+
+    .board-summary {
+      margin: 0 0 14px;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    .board-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .board-item {
+      display: grid;
+      grid-template-columns: 58px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      padding: 8px;
+      border: 1px solid var(--border-color);
+      border-radius: 9px;
+    }
+
+    .board-item img {
+      width: 58px;
+      aspect-ratio: 63 / 88;
+      border-radius: 5px;
+      object-fit: cover;
+      background: var(--input-bg);
+    }
+
+    .board-item h4 {
+      margin: 0 0 3px;
+      font-size: 14px;
+      line-height: 1.3;
+    }
+
+    .board-item p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 12px;
+      line-height: 1.3;
+    }
+
+    .quantity-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .quantity-controls .button {
+      min-width: 32px;
+      padding: 5px 8px;
+    }
+
+    .quantity {
+      min-width: 20px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+    }
+
+    .board-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .board-actions .button { flex: 1; }
+
+    .empty-state {
+      padding: 22px 10px;
+      border: 1px dashed var(--border-color);
+      border-radius: 9px;
+      color: var(--text-muted);
+      text-align: center;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .notice {
+      min-height: 22px;
+      margin: 0 0 12px;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    .notice.error { color: var(--danger); }
+
+    .attribution {
+      margin: 18px 0 0;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .attribution a { color: inherit; }
+    .print-area { display: none; }
+
+    @media (max-width: 850px) {
+      .workspace { grid-template-columns: 1fr; }
+      .board-panel { position: static; grid-row: 1; }
+    }
+
+    @media (max-width: 480px) {
+      .site-header { padding: 12px 14px; }
+      .site-header h1 { font-size: 17px; }
+      .header-actions { gap: 6px; }
+      .page-menu summary { padding: 8px 9px; }
+      main { padding: 20px 12px 36px; }
+      .panel { padding: 14px; }
+      .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .board-item { grid-template-columns: 48px minmax(0, 1fr) auto; gap: 8px; }
+      .board-item img { width: 48px; }
+      .quantity-controls { gap: 3px; }
+    }
+
+    @media print {
+      @page { margin: 0.3in; }
+      body { background: #fff; }
+      .site-header, main { display: none !important; }
+      .print-area {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 2.42in));
+        justify-content: center;
+        gap: 0.12in;
+      }
+      .print-token {
+        overflow: hidden;
+        break-inside: avoid;
+      }
+      .print-token img {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .print-token .print-name {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <h1>🪄 MTG Commander Tokens</h1>
+    <div class="header-actions">
+      <details class="page-menu">
+        <summary>Pages</summary>
+        <div>
+          <a href="index.html">MBTA Live</a>
+          <a href="tokens.html" aria-current="page">MTG Token Generator</a>
+        </div>
+      </details>
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to light mode" title="Switch theme">☀️</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="intro">
+      <h2>Commander token generator</h2>
+      <p>Search official Magic token cards, add copies to your board, and print the tokens you need.</p>
+    </section>
+
+    <p class="notice" id="notice" role="status" aria-live="polite"></p>
+
+    <div class="workspace">
+      <section class="panel" aria-labelledby="catalog-title">
+        <div class="panel-heading">
+          <h3 id="catalog-title">Token catalog</h3>
+          <span class="result-count" id="result-count"></span>
+        </div>
+        <form class="search-row" id="search-form" role="search">
+          <input id="token-search" type="search" placeholder="Search tokens (e.g. Treasure, Goblin)" aria-label="Search token names and types" autocomplete="off">
+          <button class="button button-primary" type="submit">Search</button>
+        </form>
+        <div class="catalog-grid" id="catalog" aria-live="polite"></div>
+        <div class="catalog-footer">
+          <button class="button button-quiet" id="load-more" type="button" hidden>Load more tokens</button>
+        </div>
+      </section>
+
+      <aside class="panel board-panel" aria-labelledby="board-title">
+        <div class="panel-heading">
+          <h3 id="board-title">Your board</h3>
+          <span class="result-count" id="board-count">0 tokens</span>
+        </div>
+        <p class="board-summary" id="board-summary">Your board is saved in this browser.</p>
+        <div class="board-list" id="board-list"></div>
+        <div class="board-actions">
+          <button class="button button-primary" id="print-board" type="button" disabled>Print tokens</button>
+          <button class="button button-quiet" id="clear-board" type="button" disabled>Clear board</button>
+        </div>
+      </aside>
+    </div>
+
+    <p class="attribution">Token data and images provided by <a href="https://scryfall.com" target="_blank" rel="noopener noreferrer">Scryfall</a>. Magic: The Gathering card images are © Wizards of the Coast.</p>
+  </main>
+
+  <section class="print-area" id="print-area" aria-label="Printable tokens"></section>
+
+  <script>
+    const TOKEN_SEARCH_URL = 'https://api.scryfall.com/cards/search';
+    const BOARD_STORAGE_KEY = 'mtg-token-board-v1';
+    const elements = {
+      catalog: document.getElementById('catalog'),
+      count: document.getElementById('result-count'),
+      search: document.getElementById('token-search'),
+      form: document.getElementById('search-form'),
+      loadMore: document.getElementById('load-more'),
+      notice: document.getElementById('notice'),
+      board: document.getElementById('board-list'),
+      boardCount: document.getElementById('board-count'),
+      boardSummary: document.getElementById('board-summary'),
+      print: document.getElementById('print-board'),
+      clear: document.getElementById('clear-board'),
+      printArea: document.getElementById('print-area'),
+      themeToggle: document.getElementById('theme-toggle')
+    };
+
+    let tokens = [];
+    let board = loadBoard();
+    let nextPage = null;
+    let totalMatches = 0;
+    let loading = false;
+    let requestController = null;
+    let searchTimeout = null;
+    let searchVersion = 0;
+
+    function setNotice(message, isError = false) {
+      elements.notice.textContent = message;
+      elements.notice.classList.toggle('error', isError);
+      elements.notice.setAttribute('role', isError ? 'alert' : 'status');
+    }
+
+    function loadBoard() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(BOARD_STORAGE_KEY) || '[]');
+        if (!Array.isArray(saved)) throw new Error('Saved board data is invalid.');
+        return saved.filter(item =>
+          item &&
+          item.card &&
+          typeof item.card.id === 'string' &&
+          typeof item.card.name === 'string' &&
+          Number.isInteger(item.quantity) &&
+          item.quantity > 0
+        );
+      } catch (error) {
+        setNotice('Could not read the saved token board. Starting with an empty board.', true);
+        return [];
+      }
+    }
+
+    function saveBoard() {
+      try {
+        localStorage.setItem(BOARD_STORAGE_KEY, JSON.stringify(board));
+        setNotice('');
+      } catch (error) {
+        setNotice('Could not save your board in this browser. Your current tokens remain available until you leave this page.', true);
+      }
+    }
+
+    function imageUris(card) {
+      if (card.image_uris) return card.image_uris;
+      const face = (card.card_faces || []).find(item => item.image_uris);
+      return face ? face.image_uris : {};
+    }
+
+    function imageUrl(card, size = 'small') {
+      const images = imageUris(card);
+      return images[size] || images.large || images.normal || images.small || '';
+    }
+
+    function makeButton(text, className, action, label) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = className;
+      button.textContent = text;
+      if (label) button.setAttribute('aria-label', label);
+      button.addEventListener('click', action);
+      return button;
+    }
+
+    function addToBoard(card) {
+      const savedCard = {
+        id: card.id,
+        name: card.name,
+        type_line: card.type_line || 'Token',
+        power: card.power || '',
+        toughness: card.toughness || '',
+        oracle_text: card.oracle_text || '',
+        image_uris: imageUris(card)
+      };
+      const item = board.find(entry => entry.card.id === savedCard.id);
+      if (item) item.quantity++;
+      else board.push({ card: savedCard, quantity: 1 });
+      saveBoard();
+      renderBoard();
+    }
+
+    function updateQuantity(id, amount) {
+      const item = board.find(entry => entry.card.id === id);
+      if (!item) return;
+      item.quantity += amount;
+      if (item.quantity <= 0) board = board.filter(entry => entry.card.id !== id);
+      saveBoard();
+      renderBoard();
+    }
+
+    function renderCatalog() {
+      elements.catalog.replaceChildren();
+      tokens.forEach(card => {
+        const article = document.createElement('article');
+        article.className = 'token-card';
+        const src = imageUrl(card);
+        if (src) {
+          const image = document.createElement('img');
+          image.src = src;
+          image.alt = card.name;
+          image.loading = 'lazy';
+          image.decoding = 'async';
+          article.append(image);
+        }
+
+        const content = document.createElement('div');
+        content.className = 'token-card-content';
+        const name = document.createElement('h4');
+        name.textContent = card.name;
+        const type = document.createElement('p');
+        type.className = 'token-type';
+        type.textContent = card.type_line || 'Token';
+        content.append(name, type);
+
+        if (card.power !== undefined || card.toughness !== undefined) {
+          const stats = document.createElement('p');
+          stats.className = 'token-stats';
+          stats.textContent = `${card.power || '—'}/${card.toughness || '—'}`;
+          content.append(stats);
+        }
+        content.append(makeButton('Add to board', 'button button-primary', () => addToBoard(card), `Add ${card.name} to board`));
+        article.append(content);
+        elements.catalog.append(article);
+      });
+    }
+
+    function renderBoard() {
+      elements.board.replaceChildren();
+      let total = 0;
+      board.forEach(item => {
+        total += item.quantity;
+        const article = document.createElement('article');
+        article.className = 'board-item';
+        const src = imageUrl(item.card);
+        if (src) {
+          const image = document.createElement('img');
+          image.src = src;
+          image.alt = '';
+          image.loading = 'lazy';
+          article.append(image);
+        }
+
+        const details = document.createElement('div');
+        const name = document.createElement('h4');
+        name.textContent = item.card.name;
+        const type = document.createElement('p');
+        type.textContent = item.card.type_line;
+        details.append(name, type);
+
+        const controls = document.createElement('div');
+        controls.className = 'quantity-controls';
+        controls.append(
+          makeButton('−', 'button button-quiet', () => updateQuantity(item.card.id, -1), `Remove one ${item.card.name}`),
+          Object.assign(document.createElement('span'), { className: 'quantity', textContent: item.quantity }),
+          makeButton('+', 'button button-quiet', () => updateQuantity(item.card.id, 1), `Add one ${item.card.name}`)
+        );
+        article.append(details, controls);
+        elements.board.append(article);
+      });
+
+      if (board.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.textContent = 'Your board is empty. Add tokens from the catalog to get started.';
+        elements.board.append(empty);
+      }
+
+      elements.boardCount.textContent = `${total} ${total === 1 ? 'token' : 'tokens'}`;
+      elements.boardSummary.textContent = `${board.length} unique ${board.length === 1 ? 'token' : 'tokens'} · saved in this browser`;
+      elements.print.disabled = total === 0;
+      elements.clear.disabled = total === 0;
+      renderPrintArea();
+    }
+
+    function renderPrintArea() {
+      elements.printArea.replaceChildren();
+      board.forEach(item => {
+        const src = imageUrl(item.card, 'png');
+        for (let copy = 0; copy < item.quantity; copy++) {
+          const article = document.createElement('article');
+          article.className = 'print-token';
+          if (src) {
+            const image = document.createElement('img');
+            image.src = src;
+            image.alt = item.card.name;
+            article.append(image);
+          } else {
+            const name = document.createElement('p');
+            name.className = 'print-name';
+            name.textContent = `${item.card.name} — image unavailable`;
+            article.append(name);
+          }
+          elements.printArea.append(article);
+        }
+      });
+    }
+
+    function makeSearchUrl(query, page = 1) {
+      const params = new URLSearchParams({
+        q: `layout:token -t:card${query ? ` ${query}` : ''}`,
+        unique: 'cards',
+        order: 'name',
+        page: String(page)
+      });
+      return `${TOKEN_SEARCH_URL}?${params}`;
+    }
+
+    async function loadTokens(url = makeSearchUrl(elements.search.value.trim()), append = false) {
+      if (requestController) requestController.abort();
+      const controller = new AbortController();
+      requestController = controller;
+      const version = ++searchVersion;
+      loading = true;
+      elements.loadMore.disabled = true;
+      elements.loadMore.textContent = 'Loading…';
+      if (!append) {
+        tokens = [];
+        totalMatches = 0;
+        nextPage = null;
+        renderCatalog();
+        elements.count.textContent = 'Searching…';
+      }
+      setNotice('Loading token catalog…');
+
+      try {
+        const response = await fetch(url, { signal: controller.signal });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.details || `Token search failed (${response.status}).`);
+        if (controller.signal.aborted || version !== searchVersion) return;
+
+        const incoming = result.data || [];
+        tokens = append ? [...tokens, ...incoming] : incoming;
+        totalMatches = result.total_cards || 0;
+        nextPage = result.has_more ? result.next_page : null;
+        renderCatalog();
+        elements.count.textContent = `${tokens.length.toLocaleString()} of ${totalMatches.toLocaleString()} tokens`;
+        setNotice(totalMatches === 0 ? 'No matching tokens. Try a different search.' : '');
+      } catch (error) {
+        if (error.name !== 'AbortError' && version === searchVersion) {
+          setNotice(error.message || 'Could not load token data. Please try again.', true);
+          if (!append) elements.count.textContent = '';
+        }
+      } finally {
+        if (version === searchVersion) {
+          loading = false;
+          elements.loadMore.hidden = !nextPage;
+          elements.loadMore.disabled = loading;
+          elements.loadMore.textContent = 'Load more tokens';
+        }
+      }
+    }
+
+    function setTheme(isDark) {
+      document.documentElement.classList.toggle('light-mode', !isDark);
+      elements.themeToggle.textContent = isDark ? '☀️' : '🌙';
+      elements.themeToggle.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+      elements.themeToggle.title = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+    }
+
+    let darkMode = localStorage.getItem('theme') !== 'light';
+    setTheme(darkMode);
+    elements.themeToggle.addEventListener('click', () => {
+      darkMode = !darkMode;
+      setTheme(darkMode);
+      try {
+        localStorage.setItem('theme', darkMode ? 'dark' : 'light');
+      } catch (error) {
+        setNotice('Theme changed, but this browser did not allow saving the preference.', true);
+      }
+    });
+
+    elements.form.addEventListener('submit', event => {
+      event.preventDefault();
+      clearTimeout(searchTimeout);
+      loadTokens();
+    });
+
+    elements.search.addEventListener('input', () => {
+      clearTimeout(searchTimeout);
+      searchTimeout = setTimeout(() => loadTokens(), 350);
+    });
+
+    elements.loadMore.addEventListener('click', () => {
+      if (nextPage && !loading) loadTokens(nextPage, true);
+    });
+
+    elements.clear.addEventListener('click', () => {
+      if (!board.length || !window.confirm('Clear every token from your board?')) return;
+      board = [];
+      saveBoard();
+      renderBoard();
+    });
+
+    elements.print.addEventListener('click', () => window.print());
+
+    renderBoard();
+    loadTokens();
+  </script>
+</body>
+</html>

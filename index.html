@@ -101,6 +101,7 @@
           // Use OpenStreetMap tiles, which do not require a provider API key.
           L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
+            className: this.darkMode ? 'dark-map-tiles' : '',
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           }).addTo(this.map);
         },
@@ -369,6 +370,10 @@
       z-index: 1;
     }
 
+    .dark-map-tiles {
+      filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
+    }
+
     header {
       display: flex;
       justify-content: space-between;
@@ -388,6 +393,53 @@
       align-items: center;
       gap: 10px;
     }
+
+    .page-menu {
+      position: relative;
+    }
+
+    .page-menu summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 8px 10px;
+      border: 1px solid var(--border-color);
+      border-radius: 20px;
+      background: var(--card-bg);
+      color: var(--text-main);
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .page-menu summary::-webkit-details-marker { display: none; }
+
+    .page-menu summary::after {
+      content: " ▾";
+      color: var(--text-muted);
+    }
+
+    .page-menu[open] > div {
+      position: absolute;
+      z-index: 20;
+      top: calc(100% + 8px);
+      right: 0;
+      min-width: 190px;
+      padding: 6px;
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      background: var(--card-bg);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+    }
+
+    .page-menu a {
+      display: block;
+      padding: 10px 12px;
+      border-radius: 6px;
+      color: var(--text-main);
+      text-decoration: none;
+    }
+
+    .page-menu a:hover { background: var(--border-color); }
 
     .theme-toggle-btn {
       background: var(--card-bg);
@@ -535,6 +587,14 @@
         <h1>🚇 MBTA Live</h1>
         
         <div class="header-actions">
+          <details class="page-menu">
+            <summary>Pages</summary>
+            <div>
+              <a href="index.html">MBTA Live</a>
+              <a href="tokens.html">MTG Token Generator</a>
+            </div>
+          </details>
+
           <button class="theme-toggle-btn" @click="darkMode = !darkMode" :title="darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'">
             <span x-show="darkMode">☀️</span>
             <span x-show="!darkMode">🌙</span>
